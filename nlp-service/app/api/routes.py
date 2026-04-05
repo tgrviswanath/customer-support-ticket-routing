@@ -1,3 +1,4 @@
+import asyncio
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from app.core.service import predict
@@ -14,20 +15,26 @@ class BatchInput(BaseModel):
 
 
 @router.post("/route")
-def route_ticket(body: TicketInput):
+async def route_ticket(body: TicketInput):
     if not body.text.strip():
         raise HTTPException(status_code=400, detail="text cannot be empty")
     try:
-        return predict(body.text)
+        loop = asyncio.get_running_loop()
+        return await loop.run_in_executor(None, predict, body.text)
     except RuntimeError as e:
         raise HTTPException(status_code=503, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 @router.post("/route/batch")
-def route_batch(body: BatchInput):
+async def route_batch(body: BatchInput):
     if not body.tickets:
         raise HTTPException(status_code=400, detail="tickets list cannot be empty")
     try:
-        return [predict(t) for t in body.tickets]
+        loop = asyncio.get_running_loop()
+        return await loop.run_in_executor(None, lambda: [predict(t) for t in body.tickets])
     except RuntimeError as e:
         raise HTTPException(status_code=503, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
